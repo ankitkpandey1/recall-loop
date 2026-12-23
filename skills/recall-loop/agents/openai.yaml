@@ -1,0 +1,4 @@
+interface:
+  display_name: "Recall Loop"
+  short_description: "Save active work and recall past project decisions"
+  default_prompt: "Use $recall-loop to resume this project and recall relevant decisions."
