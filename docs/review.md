@@ -57,12 +57,30 @@ The gate missed “Build a view of our KPIs” and “Which worker handles delay
 
 The replay measures added text, excluding provider formatting, resident notes, model replies, future reprocessing and the cost of creating memories. The corpus is synthetic, repetitive and hand-labeled. The numbers establish neither production recall accuracy nor savings against an actual alternative.
 
+## Local model comparison
+
+The optional `python3 evals/benchmark.py --live` run used a local Qwen2.5 0.5B Instruct Q4_K_M model through llama.cpp build 13647 with temperature zero. All five conditions received the same five synthetic questions, including an unknown answer. One note was active and the archive held three useful historical records and 20 distractors. Each lookup ran 20 times per question in the same process. Each question received one model call per condition. Only exact case-insensitive answers counted.
+
+| Policy | Correct | Added context | Provider input | Cached input | Output | Lookup p95 | Model median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 1/5 | 0 | 296 | 195 | 31 | 0.000 ms | 326 ms |
+| Working | 1/5 | 290 | 646 | 225 | 47 | 0.069 ms | 976 ms |
+| Working and search previews | 3/5 | 666 | 1,123 | 534 | 61 | 0.213 ms | 1,309 ms |
+| Working and hints | 3/5 | 379 | 748 | 617 | 41 | 0.158 ms | 572 ms |
+| Working and full body replay | 4/5 | 1,290 | 1,956 | 617 | 39 | 0.095 ms | 2,543 ms |
+
+Added context is the sum of reference tokens across five questions. Provider input includes cached input and uses the model's own tokenizer. Latencies exclude command startup. Cache reuse, ordering and CPU load affect timing. The off condition performs no lookup. This test used handwritten cues, no paid endpoint, no model-based sleep and no consultation. It cannot establish production accuracy, cost per completed coding task or a general ranking.
+
+A separate two-model smoke test used the same small model and Qwen2.5 1.5B Instruct Q4_K_M on distinct local endpoints. The dashboard hint was extracted from its source. A simple question used one fast call. A conflicting layout decision triggered fast, deep, then fast calls. The recommendation did not resolve the conflicting viewport tests. Treat consultation as a suggestion that requires verification.
+
+The smaller generator passed both checks for a counting tool but omitted a necessary projection in a multi-step transformation. The registry rejected it. The larger generator produced a working filter, projection and sort. No unvalidated candidate became active. The original extraction prompt also elicited invented placeholder text. The worker now selects an exact sentence by index. This prevents fabricated quotes but cannot guarantee relevance.
+
 ## Host verification
 
 Tests used disposable homes, temporary projects and synthetic notes. No personal host configuration or real conversation history was used.
 
 - **Claude Code 2.1.357.** A loopback provider returned a fixed reply. The outgoing request contained the working note on both tasks, a matching hint on the dashboard task, and no full archived body. A separate `/recall-loop` invocation loaded the instructions. This checks context delivery without a live model. See the [skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks) and [subagent](https://code.claude.com/docs/en/sub-agents) references.
-- **Codex CLI 0.179.0.** App-server discovery listed the enabled skill and all three hook commands, with no configuration errors. The hooks awaited user trust. Their commands were exercised with synthetic event inputs. End-to-end Codex delivery after trust remains unverified. See [Build skills](https://learn.chatgpt.com/docs/build-skills), [Hooks](https://learn.chatgpt.com/docs/hooks) and [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+- **Codex CLI 0.179.0.** App-server discovery listed the enabled skill and all four hook commands, with no configuration errors. The hooks awaited user trust. Their commands were exercised with synthetic event inputs. End-to-end Codex delivery after trust remains unverified. See [Build skills](https://learn.chatgpt.com/docs/build-skills), [Hooks](https://learn.chatgpt.com/docs/hooks) and [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 - **Both adapters.** The tests execute the example shell commands, including paths containing spaces. Simulated startup, resume and post-compaction events restore the same snapshot. No live compaction, host maximum-size delivery, real model choice or tool generation was measured.
 
 ## What would change the recommendation

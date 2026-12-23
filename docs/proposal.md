@@ -42,10 +42,10 @@ The journal and index are internal structures of the long-term store. Only the w
 | Capability | Current skill and scripts | Target runtime |
 | --- | --- | --- |
 | Working memory | Atomic writes, revisions, UTC, status, source, eviction, configurable cap | Replace the current snapshot on each context rebuild, expose revision and receipt |
-| Sleep | Local indexing of explicit notes, including pending and evicted versions | Small worker over eligible events with a deterministic fallback |
+| Sleep | Durable indexing, optional final-message capture and bounded model selection of quoted takeaways | Compare extraction against agent-authored summaries on real workloads |
 | Recall | Exact phrases, bounded hints, manual full-text search, paged reads | Add semantic candidates only if their incremental value survives evaluation |
 | Lifecycle | Optional command hooks for local Codex and Claude Code | Detect missed delivery, reconcile changes across sessions and hosts |
-| Reasoning and tools | Host model and existing tools | Bounded consultation and a tested, versioned registry |
+| Reasoning and tools | Fast-model routing, one deep consultation and a versioned registry for JSON transformations | Evaluate the decision policy and additional capabilities independently |
 
 ## Working memory belongs to the agent
 
@@ -57,14 +57,14 @@ In a controlled runtime, reserve space for instructions, the user, tool results 
 
 ## Sleep is a transaction with an optional model step
 
-1. **Capture.** Store every accepted note and revision locally. The prototype deliberately captures only explicit writes. The full adapter may collect user-approved messages, tool outcomes, corrections and artifact references after filtering secrets and excluded sources. Do not capture private reasoning. Indexing a complete event log should not require replaying it through a model.
+1. **Capture.** Store every accepted note and revision locally. The installed adapter also supports opt-in final assistant messages. A broader adapter could collect approved tool outcomes, corrections and artifact references after filtering secrets and excluded sources. Do not capture private reasoning. Indexing a complete event log should not require replaying it through a model.
 2. **Trigger.** Start with eight changed notes, a handoff, or a clean exit. Catch up on startup or resume. Measure meaningful events per task before tuning. Pure greetings, read-only work and empty batches should cost no extraction calls.
 3. **Freeze.** Give the worker a high-water revision and a bounded batch. Retain exact allowed evidence. If writes continue, queue them for a later batch. A logical sleep pauses publication of that batch. A foreground request can still use the working snapshot and the last committed index.
 4. **Distill.** A cheaper, tool-free worker receives only the batch and directly implicated prior versions. It can propose facts, reusable procedures, conflicts, supersessions and phrases. Every claim cites evidence IDs. Save failed attempts with the conditions that made them fail. Do not copy large outputs into a hint. Partition large batches by token count as well as event count.
 5. **Check.** Reject unknown or deleted sources, wrong projects, schema violations and overlong fields. A syntactically valid citation can still be wrong. Keep disputed interpretations out of automatic recall until confirmed. Agent-authored summaries and verified test outcomes have different provenance.
 6. **Publish and wake.** Recheck revisions and deletion state under a short write lock. Atomically publish accepted entries, derived indexes and the checkpoint. On timeout archive the originals deterministically and keep failed enrichment pending separately. Retry by source revision and worker version. A duplicate retry must never create a second hint. Sleep has no write permission to the working set.
 
-A proposed worker output for one lesson follows. The trusted runtime assigns scope and resolves references.
+The current worker selects a sentence by index and supplies exact phrases. The runtime resolves its revision ID and verifies the selection. The following richer format is a future option for multi-source procedures.
 
 ```json
 {
@@ -117,11 +117,11 @@ Allow automatic project-local registration only within pre-authorized capabiliti
 
 This takes empirical validation from the [Darwin Gödel Machine](https://arxiv.org/abs/2505.22954) and executable skill reuse from [Voyager](https://arxiv.org/abs/2305.16291). A failed or expensive real task supplies the motivation. There is no background population search.
 
-## Order of implementation
+## Next validation and extensions
 
 1. **Baseline in this repository.** Run the tests and replay. Confirm actual delivery on supported host versions with a disposable project. Record host limits and dropped events.
-2. **Reliable capture and sleep.** Add an opt-in event adapter, deletion fences, a bounded small-worker interface and crash recovery. Compare its summaries against agent-authored notes and deterministic indexing.
+2. **Reliable capture and sleep.** Test abrupt host shutdown during capture and in-flight deletion on each supported platform. Compare extracted evidence against agent-authored notes and deterministic indexing.
 3. **Retrieval quality.** Evaluate on coding tasks and unrelated prompts. Measure the cost of misses and misleading hints. Try hybrid retrieval and in-task lookup only where these failures justify it.
 4. **Delegation.** Replay identical hard and easy tasks with System 1 alone, System 2 alone and selective consultation. Include the entire cost of both calls.
-5. **Tool creation.** Validate one read-only helper with an isolated runner, a held-out task and rollback. Make automatic registration contingent on measured benefit and isolation.
-6. **Before public release.** Choose a license, audit history for data and secrets, verify clean installs and removal on both hosts, publish supported versions and reproducible results. Keep repository visibility private until the owner chooses to publish.
+5. **Tool creation.** Measure how often a generated JSON transformation saves work on a second task. Require a separate isolation review before adding operations with ambient capabilities.
+6. **Before public release.** Audit history for data and secrets, verify clean installs and removal on both hosts, publish supported versions and reproducible results. The chosen license is Apache-2.0. Keep repository visibility private until the owner chooses to publish.
