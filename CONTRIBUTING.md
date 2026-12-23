@@ -14,10 +14,11 @@ ruff format --check .
 ruff check .
 python -m unittest discover -s tests -v
 python evals/replay.py
+python evals/improve.py
 python evals/benchmark.py
 ```
 
-For hook changes, also run `python evals/hosts.py` on a machine with both CLIs installed. It uses a stub provider in a temporary home. The optional live benchmark makes model requests and requires explicit configuration.
+For hook changes, also run `python evals/hosts.py` on a machine with both CLIs installed. It uses a stub provider in a temporary home. The default tool evaluation uses a scripted correction. The optional `--live` runs make model requests and require explicit provider configuration.
 
 Include a focused regression test for a behavioral change. Explain any increase in automatic context, model calls or persisted data. For a schema change, test the upgrade with an existing database and verify that corrections and deletion still invalidate derived data.
 

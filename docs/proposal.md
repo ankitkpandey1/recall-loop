@@ -124,4 +124,4 @@ This takes empirical validation from the [Darwin Gödel Machine](https://arxiv.o
 3. **Retrieval quality.** Evaluate on coding tasks and unrelated prompts. Measure the cost of misses and misleading hints. Try hybrid retrieval and in-task lookup only where these failures justify it.
 4. **Delegation.** Replay identical hard and easy tasks with System 1 alone, System 2 alone and selective consultation. Include the entire cost of both calls.
 5. **Tool creation.** Measure how often a generated JSON transformation saves work on a second task. Require a separate isolation review before adding operations with ambient capabilities.
-6. **Before public release.** Audit history for data and secrets, verify clean installs and removal on both hosts, publish supported versions and reproducible results. The chosen license is Apache-2.0. Keep repository visibility private until the owner chooses to publish.
+6. **Release checks.** Audit changes for data and secrets, verify clean installs and removal on both hosts, and publish tested versions and reproducible results. See the [contributor guide](../CONTRIBUTING.md).

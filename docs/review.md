@@ -75,13 +75,31 @@ A separate two-model smoke test used the same small model and Qwen2.5 1.5B Instr
 
 The smaller generator passed both checks for a counting tool but omitted a necessary projection in a multi-step transformation. The registry rejected it. The larger generator produced a working filter, projection and sort. No unvalidated candidate became active. The original extraction prompt also elicited invented placeholder text. The worker now selects an exact sentence by index. This prevents fabricated quotes but cannot guarantee relevance.
 
+## Tool improvement and rollback
+
+Run `python3 evals/improve.py` for the offline regression check. The example reproduces a real distinction between a successful execution and a correct result. A tool sorted file paths successfully, yet a file changed twice appeared twice in the output. The tool's error counter alone could not detect the problem.
+
+The evaluation supplies a correction goal and a failing input with its expected output. The registry checks that example, a separate reversed-order case withheld from the generator and a null-input failure. Four more inputs measure behavior across fresh CLI processes. None of those four appear in the generation request or the registration tests. All state lives in a temporary directory.
+
+| Tool state | Empty list | Unsorted paths | Duplicate paths | Mixed case and duplicates | Score |
+| --- | --- | --- | --- | --- | ---: |
+| Original sort | Pass | Pass | Fail | Fail | 2/4 |
+| Deduplicate and sort | Pass | Pass | Pass | Pass | 4/4 |
+| After rollback | Pass | Pass | Fail | Fail | 2/4 |
+
+The offline run supplies the replacement steps explicitly. To test generation, configure a [fast model](guide.md#optional-models) and run `python3 evals/improve.py --live`. Only the goal and first example go to the provider. The model can choose operations from the existing JSON interpreter. An invalid proposal leaves the active tool unchanged.
+
+In local trials with Qwen2.5 1.5B Instruct Q4_K_M, early proposals included invalid steps and the original tool stayed active at 2/4. For a nonempty array of strings or numbers, the generator now receives only the relevant array operations. With that change, a live run produced `[["unique"],["sort"]]` and reproduced the scores above using 127 input and 22 output tokens. One successful run does not establish a success rate.
+
+The update changes only the stored tool version. The host agent or caller has to recognize the problem, establish the expected answer and request an update. The runtime cannot infer that an arbitrary successful output was wrong.
+
 ## Host verification
 
 Tests used disposable homes, temporary projects and synthetic notes. No personal host configuration or real conversation history was used.
 
 - **Claude Code 2.1.357.** A loopback provider returned a fixed reply. The outgoing request contained the working note on both tasks, a matching hint on the dashboard task, and no full archived body. A separate `/recall-loop` invocation loaded the instructions. This checks context delivery without a live model. See the [skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks) and [subagent](https://code.claude.com/docs/en/sub-agents) references.
 - **Codex CLI 0.179.0.** App-server discovery listed the enabled skill and all four hook commands, with no configuration errors. The hooks awaited user trust. Their commands were exercised with synthetic event inputs. End-to-end Codex delivery after trust remains unverified. See [Build skills](https://learn.chatgpt.com/docs/build-skills), [Hooks](https://learn.chatgpt.com/docs/hooks) and [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents).
-- **Both adapters.** The tests execute the example shell commands, including paths containing spaces. Simulated startup, resume and post-compaction events restore the same snapshot. No live compaction, host maximum-size delivery, real model choice or tool generation was measured.
+- **Both adapters.** The tests execute the example shell commands, including paths containing spaces. Simulated startup, resume and post-compaction events restore the same snapshot. These host checks do not exercise live compaction or maximum-size delivery. Model selection and tool generation were evaluated separately.
 
 ## What would change the recommendation
 

@@ -25,4 +25,6 @@ Search `tool list TERM` and `search TERM` first. For a missing transformation, p
 }
 ```
 
-Allowed operations are `get` on an object and `where`, `pluck`, `unique`, `sort`, `sum` and `count` on arrays. No file, shell or network operations. Pipe JSON to `tool run NAME`. Check the output on the real task. Use `tool update NAME` with a new specification, `tool rollback NAME` to restore its predecessor or `tool disable NAME` after a regression.
+Allowed operations are `get` on an object and `where`, `pluck`, `unique`, `sort`, `sum` and `count` on arrays. No file, shell or network operations. Pipe JSON to `tool run NAME` and check the output on the real task.
+
+When a tool gives a wrong result, reproduce it with a small example. Use the verified expected answer as `example.output` and preserve a separate regression case in `test`. Pipe the revised specification to `tool update NAME`. If generation fails, supply explicit steps when you can verify them. Rerun the task. Use `tool rollback NAME` to restore the predecessor or `tool disable NAME` after a regression.

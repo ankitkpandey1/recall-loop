@@ -20,6 +20,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Test with just the standard library
         run: python -m unittest discover -s tests -v
+      - name: Verify tool improvement and rollback offline
+        run: python evals/improve.py
       - name: Check formatting and token budgets
         if: matrix.python == '3.10'
         run: |

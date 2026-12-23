@@ -6,7 +6,13 @@ import re
 from memory import pack, size, transaction
 from models import complete
 
-PLAN = """Build a JSON pipeline to satisfy the goal. Return {"steps":[["count"]]} to count elements. Use {"steps":[["where","status","failed"],["pluck","name"],["sort"]]} for sorted names of failed records. Other valid steps include ["sum"], ["unique"], ["get", "key"]. Use only needed steps."""
+PLAN = """Build a JSON pipeline for the goal. Return "steps" as an array of arrays.
+Each step takes the previous result as input. Allowed array steps are ["sort"],
+["unique"], ["count"], ["sum"] (numbers). To count distinct values return
+{"steps":[["unique"],["count"]]}."""
+RECORDS = """ For objects use ["get","key"]. For arrays of objects use ["where","key",value]
+or ["pluck","key"]. For sorted names of failed records return
+{"steps":[["where","status","failed"],["pluck","name"],["sort"]]}."""
 
 
 def transform(steps, value):
@@ -49,7 +55,14 @@ def candidate(spec, usage):
         raise ValueError("Use distinct example and test inputs")
     steps = spec.get("steps")
     if "steps" not in spec:
-        steps = complete("FAST", PLAN, dict(goal=goal, example=example), usage).get("steps")
+        items = example["input"]
+        flat = (
+            isinstance(items, list)
+            and items
+            and all(isinstance(x, (str, int, float)) for x in items)
+        )
+        plan = PLAN if flat else PLAN + RECORDS
+        steps = complete("FAST", plan, dict(goal=goal, example=example), usage).get("steps")
     for case in (example, test):
         if json.dumps(
             transform(steps, case["input"]), sort_keys=True, allow_nan=False
