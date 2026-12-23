@@ -29,6 +29,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/skills/recall-loop/scripts/recall.py\" hook",
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -45,13 +46,28 @@ CREATE TABLE IF NOT EXISTS delivered (
 CREATE INDEX IF NOT EXISTS delivery_ids ON delivered(id);
 CREATE TABLE IF NOT EXISTS settings (singleton INTEGER PRIMARY KEY, budget INTEGER, batch INTEGER);
 INSERT OR IGNORE INTO settings VALUES (1,{DEFAULT_BUDGET},{SLEEP_EVERY});
-PRAGMA user_version=1;
+CREATE TABLE IF NOT EXISTS capture (
+    mode TEXT NOT NULL, runs INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0,
+    input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO capture(rowid,mode) VALUES (1,'off');
+CREATE TABLE IF NOT EXISTS learning (
+    id INTEGER PRIMARY KEY REFERENCES notes ON DELETE CASCADE,
+    lease INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS tools (
+    name TEXT NOT NULL, version INTEGER NOT NULL, goal TEXT NOT NULL, steps TEXT NOT NULL,
+    previous INTEGER, enabled INTEGER NOT NULL, calls INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(name,version)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS enabled_tools ON tools(name) WHERE enabled;
+PRAGMA user_version=2;
 COMMIT;
 """
 
 
 def pack(value) -> str:
-    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 def size(value: str) -> int:
@@ -89,9 +105,9 @@ def connect(path: Path) -> sqlite3.Connection:
     try:
         db.execute("PRAGMA foreign_keys=ON")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version == 0:
+        if version in (0, 1):
             db.executescript(SCHEMA)
-        elif version != 1:
+        elif version != 2:
             raise ValueError("Unsupported database version")
         return db
     except Exception:
@@ -99,11 +115,20 @@ def connect(path: Path) -> sqlite3.Connection:
         raise
 
 
+@contextmanager
+def transaction(path: Path, write: bool):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield Memory(db)
+
+
 class Memory:
     """One connection per command. Mutations run in the caller's transaction."""
 
     def __init__(self, db: sqlite3.Connection):
         self.db = db
+        self.slept = False
 
     def working(self) -> str:
         rows = self.db.execute(
@@ -128,9 +153,26 @@ class Memory:
         result["pending"] = self.db.execute(
             "SELECT count(*) FROM notes WHERE NOT archived"
         ).fetchone()[0]
+        result["capture"] = self.capture
+        result["sleep_usage"] = dict(
+            self.db.execute("SELECT runs,reported,input,output FROM capture").fetchone()
+        )
+        result["queued"], result["quarantined"] = self.db.execute(
+            "SELECT count(*) FILTER (WHERE attempts<3), count(*) FILTER (WHERE attempts>=3) FROM learning"
+        ).fetchone()
         return result
 
-    def configure(self, budget=None, batch=None) -> dict:
+    @property
+    def capture(self):
+        return self.db.execute("SELECT mode FROM capture").fetchone()[0]
+
+    def configure(self, budget=None, batch=None, capture=None) -> dict:
+        if capture is not None:
+            self.db.execute("UPDATE capture SET mode=?", (capture,))
+            if capture != "learn":
+                self.db.execute(
+                    "DELETE FROM learning WHERE id IN (SELECT id FROM notes WHERE source='assistant-turn')"
+                )
         if any(n is not None and n < 1 for n in (budget, batch)):
             raise ValueError("Budget and batch must be positive")
         self.db.execute(
@@ -139,12 +181,22 @@ class Memory:
         )
         return self.status()
 
-    def _unindex(self, note_id: int):
+    def unindex(self, note_id: int):
         self.db.execute("DELETE FROM triggers WHERE id=?", (note_id,))
         self.db.execute("DELETE FROM search WHERE rowid=?", (note_id,))
 
     def put(
-        self, key: str, body: str, *, hint="", cues=(), status="open", source="agent", expected=None
+        self,
+        key: str,
+        body: str,
+        *,
+        hint="",
+        cues=(),
+        status="open",
+        source="agent",
+        expected=None,
+        active=True,
+        learn=False,
     ) -> dict:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", key):
             raise ValueError("Use a lowercase key of 1–64 letters, digits, dots, _ or -")
@@ -152,6 +204,8 @@ class Memory:
             raise ValueError("Body, status and source must be non-empty")
         if size(pack(status)) > 64 or size(pack(source)) > 256:
             raise ValueError("Keep status within 64 and source within 256 JSON bytes")
+        if learn and (hint or cues):
+            raise ValueError("Choose model extraction or supply your own takeaway")
         if len(cues) > 8 or (cues and not hint.strip()):
             raise ValueError("Supply a short hint with up to eight cues")
         normalized = sorted({" ".join(words(cue)) for cue in cues})
@@ -164,13 +218,16 @@ class Memory:
         if expected is not None and expected != old_id:
             raise ValueError(f"Revision conflict. Current id is {old_id}")
         if old:
-            self._unindex(old_id)
+            self.unindex(old_id)
+            self.db.execute("DELETE FROM learning WHERE id=?", (old_id,))
             self.db.execute("UPDATE notes SET active=0,current=0 WHERE id=?", (old_id,))
         at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         note_id = self.db.execute(
-            "INSERT INTO notes(key,at,status,source,body,hint,cues) VALUES (?,?,?,?,?,?,?)",
-            (key, at, status, source, body, hint, pack(normalized)),
+            "INSERT INTO notes(key,at,status,source,body,hint,cues,active) VALUES (?,?,?,?,?,?,?,?)",
+            (key, at, status, source, body, hint, pack(normalized), active),
         ).lastrowid
+        if learn:
+            self.db.execute("INSERT INTO learning(id) VALUES (?)", (note_id,))
         state = self.status()
         slept = self.sleep() if state["pending"] >= state["batch"] else 0
         return dict(id=note_id, working_bytes=state["working_bytes"], archived=slept)
@@ -182,19 +239,23 @@ class Memory:
     def forget(self, key: str) -> int:
         ids = self.db.execute("SELECT id FROM notes WHERE key=?", (key,)).fetchall()
         for row in ids:
-            self._unindex(row["id"])
+            self.unindex(row["id"])
         return self.db.execute("DELETE FROM notes WHERE key=?", (key,)).rowcount
+
+    def index(self, row):
+        self.db.execute(
+            "INSERT INTO search(rowid,key,hint,cues,body) VALUES (?,?,?,?,?)",
+            (row["id"], row["key"], row["hint"], row["cues"], row["body"]),
+        )
+        self.db.executemany(
+            "INSERT INTO triggers VALUES (?,?)",
+            [(cue, row["id"]) for cue in json.loads(row["cues"])],
+        )
 
     def sleep(self) -> int:
         for row in self.db.execute("SELECT * FROM notes WHERE NOT archived AND current"):
-            self.db.execute(
-                "INSERT INTO search(rowid,key,hint,cues,body) VALUES (?,?,?,?,?)",
-                (row["id"], row["key"], row["hint"], row["cues"], row["body"]),
-            )
-            self.db.executemany(
-                "INSERT INTO triggers VALUES (?,?)",
-                [(cue, row["id"]) for cue in json.loads(row["cues"])],
-            )
+            self.index(row)
+        self.slept = True
         return self.db.execute("UPDATE notes SET archived=1 WHERE NOT archived").rowcount
 
     def search(self, query: str) -> list[dict]:

@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class HookTest(unittest.TestCase):
+class Project(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="recall loop ")
         self.addCleanup(temp.cleanup)
@@ -30,6 +30,9 @@ class HookTest(unittest.TestCase):
             RECALL_LOOP_HOME=str(self.state),
             PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
         )
+        for key in list(self.env):
+            if key.startswith("RECALL_") and key != "RECALL_LOOP_HOME":
+                self.env.pop(key)
         self.hooks = {}
         for host, folder in (("codex", ".agents"), ("claude", ".claude")):
             target = home / folder / "skills/recall-loop"
@@ -82,6 +85,8 @@ class HookTest(unittest.TestCase):
             body="Full steps for layout tests.",
         )
 
+
+class HookTest(Project):
     def test_install_restore_and_cross_host_recall(self):
         self.save()
         snapshot = self.cli("working")

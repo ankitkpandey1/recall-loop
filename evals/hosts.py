@@ -57,8 +57,8 @@ def check_codex(env, cwd):
     config = replies[3]["data"][0]
     assert not config["errors"]
     hooks = {h["eventName"] for h in config["hooks"] if "recall-loop" in h.get("command", "")}
-    assert hooks == {"sessionStart", "userPromptSubmit", "sessionEnd"}
-    print("Codex discovered the skill and three hooks. Trust settings unchanged.")
+    assert hooks == {"sessionStart", "userPromptSubmit", "sessionEnd", "stop"}
+    print("Codex discovered the skill and four hooks. Trust settings unchanged.")
 
 
 class Stub(http.server.BaseHTTPRequestHandler):
