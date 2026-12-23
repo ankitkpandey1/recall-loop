@@ -5,6 +5,7 @@ import json
 import sqlite3
 import subprocess
 import threading
+from contextlib import closing
 from pathlib import Path
 
 from test_hooks import Project
@@ -63,12 +64,16 @@ class AgentTest(Project):
             "codex", "Stop", last_assistant_message="password=unsafe should never be captured"
         )
         self.assertFalse(self.calls)
-        self.answers.append({"notes": [{"id": 1, "index": 0, "cues": ["dashboard"]}]})
+        self.answers.append(
+            {"notes": [{"id": 1, "index": 0, "cues": ["dashboard", "screens", "fabricated"]}]}
+        )
         for _ in range(2):
             self.hook("claude", "Stop", last_assistant_message=text)
         self.assertFalse(self.cli("working"))
         self.assertEqual(len(self.calls), 1)
-        self.assertEqual(self.run_json("read", "1")["body"], text)
+        note = self.run_json("read", "1")
+        self.assertEqual(note["body"], text)
+        self.assertEqual(note["cues"], ["dashboard"])
         self.assertIn("uses GridShell", self.cli("hint", "dashboard"))
         self.assertEqual(self.run_json("search", "unsafe"), [])
 
@@ -94,7 +99,7 @@ class AgentTest(Project):
         self.assertTrue(self.run_json("search", "lesson"))
         self.cli("sleep")
         self.assertEqual(len(self.calls), 1)
-        with sqlite3.connect(self.cli("path")) as db:
+        with closing(sqlite3.connect(self.cli("path"))) as db, db:
             db.execute("UPDATE learning SET lease=0")
         self.answers.extend(
             [
@@ -168,7 +173,7 @@ class AgentTest(Project):
         self.save()
         self.cli("sleep")
         path = Path(self.cli("path"))
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.executescript(
                 "DROP TABLE learning; DROP TABLE tools; DROP TABLE capture; PRAGMA user_version=1;"
             )

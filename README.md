@@ -167,7 +167,7 @@ python3 "$R" sleep
 python3 "$R" status
 ```
 
-The local archive commits first. No database lock is held during inference. The worker can select a short sentence from the first 1,200 characters and up to four phrases from that sentence. Code verifies IDs, sentence indexes and phrases against the source. A changed or deleted revision cannot be restored by a late response. Unselected notes stay searchable. There is no automatic rewriting of the working body.
+The local archive commits first. No database lock is held during inference. The worker can select a short sentence from the first 1,200 characters and up to four phrases from that sentence. Code verifies IDs and sentence indexes against the source. It discards unsupported cues and requires at least one verified phrase. A changed or deleted revision cannot be restored by a late response. Unselected notes stay searchable. There is no automatic rewriting of the working body.
 
 Offline jobs remain queued. Failed requests can be retried after a 50-second lease on a later worker invocation. Three failed attempts or an unsupported selection cause quarantine. Inspect the source and fix the provider before running `sleep --retry` to requeue eligible quarantined jobs. A single call processes at most one batch.
 

@@ -30,13 +30,12 @@ def extract(item, sentences):
     hint = sentences[index]
     if not isinstance(cues, list) or not 1 <= len(cues) <= 4:
         return None
-    phrases = {" ".join(words(c)) for c in cues if isinstance(c, str)}
     content = " " + " ".join(words(hint)) + " "
-    if len(phrases) != len(cues) or any(
-        not 1 <= len(c.split()) <= 3 or len(c) > 96 or f" {c} " not in content for c in phrases
-    ):
-        return None
-    return hint, pack(sorted(phrases))
+    phrases = {" ".join(words(c)) for c in cues if isinstance(c, str)}
+    verified = sorted(
+        c for c in phrases if 1 <= len(c.split()) <= 3 and len(c) <= 96 and f" {c} " in content
+    )
+    return (hint, pack(verified)) if verified else None
 
 
 def enrich(path, usage, retry=False):
